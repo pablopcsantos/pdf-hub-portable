@@ -180,7 +180,7 @@ jobs:
   package-macos:
     name: Build PDF Hub for macOS Apple Silicon
     needs: test
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 60
     env:
       QT_QPA_PLATFORM: offscreen
