@@ -789,7 +789,7 @@ def test_settings_theme_icon_and_left_navigation(qt_app: QApplication) -> None:
         pt_tabs = [window.tabs.tabText(i).strip() for i in range(window.tabs.count())]
         assert "Excluir páginas" in pt_tabs
         assert window.delete_pages_password.echoMode() == QLineEdit.EchoMode.Password
-        assert window.tabs.sidebar.minimumWidth() >= 276
+        assert 220 <= window.tabs.sidebar.minimumWidth() <= 256
         navigation_scroll = window.tabs.findChild(QScrollArea, "navigationScroll")
         assert navigation_scroll is not None
         assert navigation_scroll.horizontalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAlwaysOff
@@ -811,7 +811,7 @@ def test_settings_theme_icon_and_left_navigation(qt_app: QApplication) -> None:
         window.theme_combo.setCurrentIndex(dark_index)
         assert window._theme == "dark"
         assert window.settings.value("theme") == "dark"
-        assert "#111827" in window.styleSheet()
+        assert "#111B2B" in window.styleSheet()
 
         window.language_combo.setCurrentIndex(window.language_combo.findData("en"))
         assert window.tabs.tabText(window.settings_tab_index) == "Settings"
@@ -1714,7 +1714,7 @@ def test_stylesheet_has_wcag_aa_primary_contrast_and_disabled_feedback(qt_app: Q
         window_bg = re.search(r"QMainWindow, QWidget \{\s*background: (#[0-9A-Fa-f]{6});", stylesheet)
         assert primary and hover and muted and window_bg
         assert _contrast_ratio(primary.group(2), primary.group(1)) >= 4.5
-        assert _contrast_ratio("#FFFFFF", hover.group(1)) >= 4.5
+        assert _contrast_ratio(primary.group(2), hover.group(1)) >= 4.5
         assert _contrast_ratio(muted.group(1), window_bg.group(1)) >= 4.5
         assert "QPushButton#primaryButton:disabled" in stylesheet
         assert "QPushButton#secondaryButton:disabled" in stylesheet
