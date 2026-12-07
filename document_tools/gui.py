@@ -48,9 +48,11 @@ from PySide6.QtWidgets import (
     QToolButton,
     QWidget,
 )
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtGui import QColor, QPainter, QPen, QLinearGradient, QRadialGradient
 
 from document_tools import __version__
+from document_tools.theme import THEMES
+from document_tools.styles import build_stylesheet
 from document_tools.batch_processing import BatchControl, BatchFileResult, process_pdf_folder
 from document_tools.report_history import delete_batch_report, load_batch_history, save_batch_report
 from document_tools.image_resolution import recommend_dpi_from_images
@@ -1470,6 +1472,192 @@ class ReorderablePageList(QListWidget):
         event.accept()
 
 
+
+class DropPathEdit(QLineEdit):
+    """Read-only source/destination field accepting one valid local drag-and-drop path."""
+
+    pathDropped = Signal(str)
+
+    def __init__(self, kind: str = "pdf", parent=None) -> None:
+        super().__init__(parent)
+        if kind not in {"pdf", "directory"}:
+            raise ValueError("Unsupported drop target kind")
+        self.kind = kind
+        self.setReadOnly(True)
+        self.setAcceptDrops(True)
+        self.setObjectName("dropPathEdit")
+        self.setPlaceholderText(
+            "Arraste uma pasta aqui ou use Escolher pasta"
+            if kind == "directory"
+            else "Arraste um PDF aqui ou use Escolher PDF"
+        )
+        self.setToolTip(
+            "Solte uma pasta local existente neste campo."
+            if kind == "directory"
+            else "Solte um arquivo PDF local existente neste campo."
+        )
+
+    def _path_from_mime(self, mime_data, *, check_exists: bool) -> str | None:
+        if not mime_data.hasUrls():
+            return None
+        urls = mime_data.urls()
+        if len(urls) != 1 or not urls[0].isLocalFile():
+            return None
+        path = Path(urls[0].toLocalFile()).expanduser()
+        if self.kind == "pdf":
+            if path.suffix.casefold() != ".pdf":
+                return None
+            if check_exists and not path.is_file():
+                return None
+        elif check_exists and not path.is_dir():
+            return None
+        return str(path.resolve()) if check_exists else str(path)
+
+    def dragEnterEvent(self, event) -> None:  # noqa: N802 - Qt override
+        if self.isEnabled() and self._path_from_mime(event.mimeData(), check_exists=False):
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dragMoveEvent(self, event) -> None:  # noqa: N802 - Qt override
+        self.dragEnterEvent(event)
+
+    def dropEvent(self, event) -> None:  # noqa: N802 - Qt override
+        path = self._path_from_mime(event.mimeData(), check_exists=True) if self.isEnabled() else None
+        if path:
+            self.pathDropped.emit(path)
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+
+class FileDropList(QListWidget):
+    """Multi-file drop zone that preserves native internal item reordering."""
+
+    filesDropped = Signal(list)
+
+    def __init__(self, suffixes: set[str] | frozenset[str], parent=None) -> None:
+        super().__init__(parent)
+        self._suffixes = frozenset(suffix.casefold() for suffix in suffixes)
+        self.setObjectName("dropFileList")
+        self.setToolTip("Arraste arquivos para esta lista ou use o botão Adicionar.")
+
+    def _paths_from_mime(self, mime_data, *, check_exists: bool) -> list[str]:
+        if not mime_data.hasUrls():
+            return []
+        paths = []
+        for url in mime_data.urls():
+            if not url.isLocalFile():
+                continue
+            path = Path(url.toLocalFile()).expanduser()
+            if path.suffix.casefold() in self._suffixes and (not check_exists or path.is_file()):
+                paths.append(str(path.resolve()) if check_exists else str(path))
+        return paths
+
+    def dragEnterEvent(self, event) -> None:  # noqa: N802 - Qt override
+        if event.mimeData().hasUrls():
+            if self._paths_from_mime(event.mimeData(), check_exists=False):
+                event.acceptProposedAction()
+            else:
+                event.ignore()
+            return
+        super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event) -> None:  # noqa: N802 - Qt override
+        if event.mimeData().hasUrls():
+            if self._paths_from_mime(event.mimeData(), check_exists=False):
+                event.acceptProposedAction()
+            else:
+                event.ignore()
+            return
+        super().dragMoveEvent(event)
+
+    def dropEvent(self, event) -> None:  # noqa: N802 - Qt override
+        if event.mimeData().hasUrls():
+            paths = self._paths_from_mime(event.mimeData(), check_exists=True)
+            if paths:
+                self.filesDropped.emit(paths)
+                event.acceptProposedAction()
+            else:
+                event.ignore()
+            return
+        super().dropEvent(event)
+
+
+class ProfileDropButton(QPushButton):
+    """Import control supporting a JSON profile dropped onto the button."""
+
+    fileDropped = Signal(str)
+
+    def __init__(self, label: str, parent=None) -> None:
+        super().__init__(label, parent)
+        self.setAcceptDrops(True)
+        self.setToolTip("Clique para escolher um perfil ou arraste um arquivo JSON para este botão.")
+
+    def _json_from_mime(self, mime_data) -> str | None:
+        if not mime_data.hasUrls() or len(mime_data.urls()) != 1:
+            return None
+        url = mime_data.urls()[0]
+        if not url.isLocalFile():
+            return None
+        path = Path(url.toLocalFile()).expanduser()
+        return str(path.resolve()) if path.is_file() and path.suffix.casefold() == ".json" else None
+
+    def dragEnterEvent(self, event) -> None:  # noqa: N802 - Qt override
+        if self.isEnabled() and self._json_from_mime(event.mimeData()):
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dragMoveEvent(self, event) -> None:  # noqa: N802 - Qt override
+        self.dragEnterEvent(event)
+
+    def dropEvent(self, event) -> None:  # noqa: N802 - Qt override
+        path = self._json_from_mime(event.mimeData()) if self.isEnabled() else None
+        if path:
+            self.fileDropped.emit(path)
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+
+class GradientBackdrop(QWidget):
+    """Subtle blue mesh background behind the dashboard layers."""
+
+    def __init__(self, theme: str = "light", parent=None) -> None:
+        super().__init__(parent)
+        self._theme = theme
+        self.setObjectName("centralBackdrop")
+
+    def set_theme(self, theme: str) -> None:
+        self._theme = theme
+        self.update()
+
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt override
+        palette = THEMES.get(self._theme, THEMES["light"])
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = self.rect()
+        gradient = QLinearGradient(0, 0, rect.width(), rect.height())
+        gradient.setColorAt(0, QColor(palette["MESH_TOP"]))
+        gradient.setColorAt(1, QColor(palette["MESH_BOTTOM"]))
+        painter.fillRect(rect, gradient)
+        for x, y, radius, token in (
+            (0.15, 0.20, 0.70, "MESH_BLOB_BLUE"),
+            (0.90, 0.80, 0.65, "MESH_BLOB_TEAL"),
+        ):
+            radial = QRadialGradient(
+                rect.width() * x, rect.height() * y,
+                max(rect.width(), rect.height()) * radius,
+            )
+            color = QColor(palette[token])
+            color.setAlpha(70 if self._theme == "light" else 35)
+            radial.setColorAt(0, color)
+            radial.setColorAt(1, QColor(0, 0, 0, 0))
+            painter.fillRect(rect, radial)
+        painter.end()
+
+
 class ImageDropList(QListWidget):
     """Image list that accepts external images while retaining internal reordering."""
 
@@ -1534,8 +1722,8 @@ class SideNavigationWidget(QWidget):
 
         self.sidebar = QFrame()
         self.sidebar.setObjectName("sidePanel")
-        self.sidebar.setMinimumWidth(276)
-        self.sidebar.setMaximumWidth(310)
+        self.sidebar.setMinimumWidth(220)
+        self.sidebar.setMaximumWidth(256)
         sidebar_layout = QVBoxLayout(self.sidebar)
         sidebar_layout.setContentsMargins(6, 8, 6, 8)
 
@@ -1548,7 +1736,7 @@ class SideNavigationWidget(QWidget):
         self.nav_widget.setObjectName("navigationContent")
         self.nav_layout = QVBoxLayout(self.nav_widget)
         self.nav_layout.setContentsMargins(2, 2, 2, 2)
-        self.nav_layout.setSpacing(3)
+        self.nav_layout.setSpacing(8)
         self.nav_layout.addStretch(1)
         nav_scroll.setWidget(self.nav_widget)
         sidebar_layout.addWidget(nav_scroll, 1)
@@ -1790,7 +1978,8 @@ class DocumentToolsWindow(QMainWindow):
         self._reorder_source_signature: tuple[int, int] | None = None
         self._reorder_items_by_page: dict[int, QListWidgetItem] = {}
 
-        central = QWidget()
+        central = GradientBackdrop(self._theme)
+        self._backdrop = central
         central_layout = QVBoxLayout(central)
         central_layout.setContentsMargins(16, 14, 16, 12)
         central_layout.setSpacing(12)
@@ -1867,8 +2056,12 @@ class DocumentToolsWindow(QMainWindow):
         footer.addWidget(self.progress)
         central_layout.addLayout(footer)
 
+        self._configure_drop_targets()
         self.setCentralWidget(central)
         self.setStyleSheet(self._stylesheet(self._theme))
+        for table in self.findChildren(QTableWidget):
+            table.setShowGrid(False)
+            table.verticalHeader().setVisible(False)
         self.tabs.set_theme(self._theme)
         self._capture_ui_texts()
         saved_language = str(self.settings.value("language", "pt"))
@@ -2095,137 +2288,30 @@ class DocumentToolsWindow(QMainWindow):
 
     @staticmethod
     def _stylesheet(theme: str = "light") -> str:
-        palettes = {
-            "light": {
-                "WINDOW": "#F3F6FB", "PANEL": "#FFFFFF", "TEXT": "#172B4D",
-                "MUTED": "#5B6B82", "BORDER": "#D8E0EC", "INPUT": "#FFFFFF",
-                "BUTTON": "#F1F4F9", "BUTTON_TEXT": "#344054", "HOVER": "#E6ECF5",
-                "PRESSED": "#DCE5F3", "DISABLED": "#F4F6F9", "NAV_SELECTED": "#E8EEFF",
-                "NAV_SELECTED_TEXT": "#3346A8", "LIST_SELECTED": "#E8EEFF",
-                "LIST_SELECTED_TEXT": "#263E9C", "PRIMARY": "#4263EB",
-                "PRIMARY_HOVER": "#3354DD", "SECONDARY": "#EEF2FF",
-                "SECONDARY_TEXT": "#3346A8", "PROGRESS_BG": "#E3EAF4",
-                "FOCUS": "#7C92F3", "HEADER": "#172B4D", "HEADER_TEXT": "#FFFFFF",
-                "HEADER_MUTED": "#C8D5E8", "TOOLTIP": "#172B4D", "TOOLTIP_TEXT": "#FFFFFF",
-            },
-            "dark": {
-                "WINDOW": "#111827", "PANEL": "#1F2937", "TEXT": "#E5E7EB",
-                "MUTED": "#A7B3C6", "BORDER": "#374151", "INPUT": "#111827",
-                "BUTTON": "#374151", "BUTTON_TEXT": "#E5E7EB", "HOVER": "#4B5563",
-                "PRESSED": "#596579", "DISABLED": "#252E3D", "NAV_SELECTED": "#263755",
-                "NAV_SELECTED_TEXT": "#DBEAFE", "LIST_SELECTED": "#263755",
-                "LIST_SELECTED_TEXT": "#DBEAFE", "PRIMARY": "#4766F0",
-                "PRIMARY_HOVER": "#3F5FE0", "SECONDARY": "#263755",
-                "SECONDARY_TEXT": "#DBEAFE", "PROGRESS_BG": "#374151",
-                "FOCUS": "#8BA3FF", "HEADER": "#0B1220", "HEADER_TEXT": "#FFFFFF",
-                "HEADER_MUTED": "#CBD5E1", "TOOLTIP": "#263244", "TOOLTIP_TEXT": "#FFFFFF",
-            },
-        }
-        palette = palettes.get(theme, palettes["light"])
-        style = """
-        QMainWindow, QWidget {
-            background: $WINDOW;
-            color: $TEXT;
-            font-family: "Segoe UI", "Inter", sans-serif;
-            font-size: 13px;
-        }
-        QLabel { background: transparent; }
-        QFrame#headerCard { background: $HEADER; border: none; border-radius: 10px; }
-        QLabel#brandMark { background: transparent; }
-        QLabel#appTitle { color: $HEADER_TEXT; font-size: 20px; font-weight: 700; }
-        QLabel#subtitle { color: $HEADER_MUTED; font-size: 12px; }
-        QLabel#muted, QLabel#intro { color: $MUTED; }
-        QFrame#sidePanel {
-            background: $PANEL;
-            border: 1px solid $BORDER;
-            border-radius: 10px;
-        }
-        QScrollArea#navigationScroll, QScrollArea#contentScrollArea,
-        QStackedWidget#pageStack, QWidget#navigationContent { background: transparent; border: none; }
-        QPushButton#navButton {
-            background: transparent; color: $MUTED; border: none;
-            border-radius: 8px; padding: 10px 12px; text-align: left; font-weight: 600;
-        }
-        QPushButton#navButton:hover:!checked { background: $BUTTON; color: $TEXT; }
-        QPushButton#navButton:checked {
-            background: $NAV_SELECTED; color: $NAV_SELECTED_TEXT; font-weight: 700;
-        }
-        QLabel#sectionTitle { color: $TEXT; font-size: 17px; font-weight: 700; }
-        QListWidget {
-            background: $INPUT; color: $TEXT; border: 1px solid $BORDER;
-            border-radius: 8px; padding: 6px; outline: none;
-        }
-        QListWidget::item {
-            background: transparent; padding: 8px 10px; margin: 2px 0; border-radius: 7px;
-        }
-        QListWidget::item:selected { background: $LIST_SELECTED; color: $LIST_SELECTED_TEXT; }
-        QListWidget::item:hover:!selected { background: $BUTTON; }
-        QListWidget#reorderPageList::item {
-            background: #FFFFFF; color: #172B4D; border: 1px solid $BORDER;
-            border-radius: 6px; padding: 6px; margin: 3px;
-        }
-        QListWidget#reorderPageList::item:selected {
-            background: #FFFFFF; color: #172B4D; border: 2px solid $PRIMARY;
-        }
-        QLabel#pagePreview {
-            background: #FFFFFF; color: #172B4D; border: 1px solid $BORDER;
-            border-radius: 8px; padding: 8px;
-        }
-        QPushButton {
-            background: $BUTTON; color: $BUTTON_TEXT; border: 1px solid $BORDER;
-            border-radius: 6px; padding: 9px 11px; font-weight: 600;
-        }
-        QPushButton:hover { background: $HOVER; }
-        QPushButton:pressed { background: $PRESSED; }
-        QPushButton:disabled { color: $MUTED; background: $DISABLED; }
-        QPushButton#primaryButton {
-            background: $PRIMARY; color: #FFFFFF; border-color: $PRIMARY;
-            padding: 11px 14px; font-weight: 700;
-        }
-        QPushButton#primaryButton:hover { background: $PRIMARY_HOVER; border-color: $PRIMARY_HOVER; }
-        QPushButton#secondaryButton {
-            background: $SECONDARY; color: $SECONDARY_TEXT; border-color: $BORDER;
-        }
-        QPushButton#primaryButton:disabled, QPushButton#secondaryButton:disabled {
-            background: $DISABLED; color: $MUTED; border-color: $BORDER;
-        }
-        QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {
-            background: $INPUT; color: $TEXT; border: 1px solid $BORDER;
-            border-radius: 6px; padding: 8px 9px; min-height: 18px;
-        }
-        QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {
-            border-color: $FOCUS;
-        }
-        QComboBox QAbstractItemView {
-            background: $PANEL; color: $TEXT;
-            selection-background-color: $NAV_SELECTED;
-            selection-color: $NAV_SELECTED_TEXT; border: 1px solid $BORDER;
-        }
-        QToolButton#infoButton {
-            color: $MUTED; background: $BUTTON; border: 1px solid $BORDER;
-            border-radius: 14px; min-width: 28px; min-height: 28px; font-weight: 700;
-        }
-        QLabel#statusLabel { color: $MUTED; font-size: 12px; }
-        QProgressBar { border: none; background: $PROGRESS_BG; border-radius: 4px; height: 7px; }
-        QProgressBar::chunk { background: $PRIMARY; border-radius: 4px; }
-        QToolTip { color: $TOOLTIP_TEXT; background: $TOOLTIP; border: 1px solid $BORDER; padding: 5px; }
-        QTableWidget { background: $INPUT; color: $TEXT; gridline-color: $BORDER; border: 1px solid $BORDER; }
-        QHeaderView::section { background: $PANEL; color: $TEXT; border: 1px solid $BORDER; padding: 5px; }
-        """
-        # Replace complete palette tokens only. Plain str.replace("$TEXT", ...) also
-        # corrupts longer tokens such as $HEADER_TEXT and $BUTTON_TEXT.
-        style = re.sub(
-            r"\$([A-Z_]+)",
-            lambda match: palette.get(match.group(1), match.group(0)),
-            style,
-        )
-        return style
+        return build_stylesheet(theme)
+
+    def _configure_drop_targets(self) -> None:
+        """Route each drop through the same state changes as selecting files."""
+        for name in (
+            "mix_first_path", "mix_second_path", "insert_target_path",
+            "insert_source_path", "extract_path", "delete_pages_path",
+            "rotate_path", "stamp_path", "optimize_path", "pipeline_path",
+            "pdf_to_images_path",
+            "batch_source_directory", "batch_output_directory",
+            "pdf_to_images_directory", "convert_directory",
+        ):
+            field = getattr(self, name)
+            field.pathDropped.connect(field.setText)
+        self.split_path.pathDropped.connect(self._set_split_source)
+        self.split_directory.pathDropped.connect(self._set_split_directory)
+        self.reorder_path.pathDropped.connect(self._select_reorder_pdf)
 
     def _new_page(self, title: str, description: str) -> tuple[QWidget, QVBoxLayout]:
         page = QWidget()
+        page.setObjectName("contentCard")
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(16, 16, 16, 16)
-        layout.setSpacing(10)
+        layout.setContentsMargins(24, 24, 24, 24)
+        layout.setSpacing(16)
         title_label = QLabel(title)
         title_label.setObjectName("sectionTitle")
         title_label.setWordWrap(True)
@@ -2237,8 +2323,8 @@ class DocumentToolsWindow(QMainWindow):
         return page, layout
 
     @staticmethod
-    def _new_list(*, extended: bool = False) -> QListWidget:
-        widget = QListWidget()
+    def _new_list(*, extended: bool = False, suffixes: set[str] | frozenset[str] = frozenset({".pdf"})) -> FileDropList:
+        widget = FileDropList(suffixes)
         widget.setSelectionMode(
             QListWidget.SelectionMode.ExtendedSelection
             if extended
@@ -2627,6 +2713,7 @@ class DocumentToolsWindow(QMainWindow):
         self._theme = selected if selected in {"light", "dark"} else "light"
         self.settings.setValue("theme", self._theme)
         self.setStyleSheet(self._stylesheet(self._theme))
+        self._backdrop.set_theme(self._theme)
         self.tabs.set_theme(self._theme)
 
     def _build_image_pdf_tab(self) -> QWidget:
@@ -2635,6 +2722,7 @@ class DocumentToolsWindow(QMainWindow):
             "Adicione as imagens e organize a sequência. Cada arquivo será colocado em uma página A4 sem distorcer a proporção.",
         )
         list_widget = ImageDropList()
+        list_widget.setObjectName("imageDropList")
         self.image_list = list_widget
         list_widget.filesDropped.connect(self._handle_dropped_images)
         list_widget.setToolTip("Arraste imagens para esta área ou use “Adicionar imagens”.")
@@ -2833,6 +2921,7 @@ class DocumentToolsWindow(QMainWindow):
             "A ordem dos PDFs na lista será a ordem dos documentos no arquivo final.",
         )
         self.pdf_list = self._new_list(extended=True)
+        self.pdf_list.filesDropped.connect(self._append_pdfs)
         layout.addWidget(self.pdf_list, 1)
 
         self.merge_page_ranges = QLineEdit()
@@ -2884,7 +2973,9 @@ class DocumentToolsWindow(QMainWindow):
         return page
 
     def _add_pdfs(self) -> None:
-        paths = self._choose_multiple("Adicionar PDFs", PDF_FILTER)
+        self._append_pdfs(self._choose_multiple("Adicionar PDFs", PDF_FILTER))
+
+    def _append_pdfs(self, paths: list[str]) -> None:
         added = self._add_paths(self.pdf_list, paths)
         if added and self.pdf_list.currentRow() < 0 and self.pdf_list.count():
             self.pdf_list.setCurrentRow(0)
@@ -2982,8 +3073,7 @@ class DocumentToolsWindow(QMainWindow):
         form.setHorizontalSpacing(12)
         form.setVerticalSpacing(10)
 
-        self.mix_first_path = QLineEdit()
-        self.mix_first_path.setReadOnly(True)
+        self.mix_first_path = DropPathEdit("pdf")
         first_browse = QPushButton("Escolher PDF")
         first_browse.clicked.connect(self._select_mix_first_pdf)
         first_row = QHBoxLayout()
@@ -2994,8 +3084,7 @@ class DocumentToolsWindow(QMainWindow):
         first_container.setLayout(first_row)
         form.addRow("Primeiro PDF", first_container)
 
-        self.mix_second_path = QLineEdit()
-        self.mix_second_path.setReadOnly(True)
+        self.mix_second_path = DropPathEdit("pdf")
         second_browse = QPushButton("Escolher PDF")
         second_browse.clicked.connect(self._select_mix_second_pdf)
         second_row = QHBoxLayout()
@@ -3096,8 +3185,7 @@ class DocumentToolsWindow(QMainWindow):
         form.setHorizontalSpacing(12)
         form.setVerticalSpacing(10)
 
-        self.insert_target_path = QLineEdit()
-        self.insert_target_path.setReadOnly(True)
+        self.insert_target_path = DropPathEdit("pdf")
         target_browse = QPushButton("Escolher PDF")
         target_browse.clicked.connect(self._select_insert_target_pdf)
         target_row = QHBoxLayout()
@@ -3108,8 +3196,7 @@ class DocumentToolsWindow(QMainWindow):
         target_container.setLayout(target_row)
         form.addRow("PDF de destino", target_container)
 
-        self.insert_source_path = QLineEdit()
-        self.insert_source_path.setReadOnly(True)
+        self.insert_source_path = DropPathEdit("pdf")
         source_browse = QPushButton("Escolher PDF")
         source_browse.clicked.connect(self._select_insert_source_pdf)
         source_row = QHBoxLayout()
@@ -3198,8 +3285,7 @@ class DocumentToolsWindow(QMainWindow):
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         form.setHorizontalSpacing(12)
         form.setVerticalSpacing(10)
-        self.extract_path = QLineEdit()
-        self.extract_path.setReadOnly(True)
+        self.extract_path = DropPathEdit("pdf")
         browse = QPushButton("Escolher PDF")
         browse.clicked.connect(self._select_extract_pdf)
         source_row = QHBoxLayout()
@@ -3270,8 +3356,7 @@ class DocumentToolsWindow(QMainWindow):
         form.setHorizontalSpacing(12)
         form.setVerticalSpacing(10)
 
-        self.delete_pages_path = QLineEdit()
-        self.delete_pages_path.setReadOnly(True)
+        self.delete_pages_path = DropPathEdit("pdf")
         browse = QPushButton("Escolher PDF")
         browse.clicked.connect(self._select_delete_pages_pdf)
         source_row = QHBoxLayout()
@@ -3352,8 +3437,7 @@ class DocumentToolsWindow(QMainWindow):
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         form.setHorizontalSpacing(12)
         form.setVerticalSpacing(10)
-        self.rotate_path = QLineEdit()
-        self.rotate_path.setReadOnly(True)
+        self.rotate_path = DropPathEdit("pdf")
         browse = QPushButton("Escolher PDF")
         browse.clicked.connect(self._select_rotate_pdf)
         row = QHBoxLayout()
@@ -3425,8 +3509,7 @@ class DocumentToolsWindow(QMainWindow):
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         form.setHorizontalSpacing(12)
         form.setVerticalSpacing(10)
-        self.split_path = QLineEdit()
-        self.split_path.setReadOnly(True)
+        self.split_path = DropPathEdit("pdf")
         self._split_custom_directory = False
         browse_pdf = QPushButton("Escolher PDF")
         browse_pdf.clicked.connect(self._select_split_pdf)
@@ -3438,8 +3521,7 @@ class DocumentToolsWindow(QMainWindow):
         source_container.setLayout(source_row)
         form.addRow("PDF de origem", source_container)
 
-        self.split_directory = QLineEdit()
-        self.split_directory.setReadOnly(True)
+        self.split_directory = DropPathEdit("directory")
         browse_dir = QPushButton("Escolher pasta")
         browse_dir.clicked.connect(self._select_split_directory)
         directory_row = QHBoxLayout()
@@ -3521,18 +3603,24 @@ class DocumentToolsWindow(QMainWindow):
             if label is not None:
                 label.setVisible(visible)
 
+    def _set_split_source(self, path: str) -> None:
+        self.split_path.setText(path)
+        if not self._split_custom_directory:
+            self.split_directory.setText(str(Path(path).parent / f"{Path(path).stem}-paginas"))
+
     def _select_split_pdf(self) -> None:
         path = self._choose_pdf("Escolher PDF para dividir")
         if path:
-            self.split_path.setText(path)
-            if not self._split_custom_directory:
-                self.split_directory.setText(str(Path(path).parent / f"{Path(path).stem}-paginas"))
+            self._set_split_source(path)
+
+    def _set_split_directory(self, path: str) -> None:
+        self.split_directory.setText(path)
+        self._split_custom_directory = True
 
     def _select_split_directory(self) -> None:
         path = self._choose_directory("Escolher pasta de saída")
         if path:
-            self.split_directory.setText(path)
-            self._split_custom_directory = True
+            self._set_split_directory(path)
 
     def _split_pdf(self) -> None:
         source = self.split_path.text().strip()
@@ -3562,8 +3650,9 @@ class DocumentToolsWindow(QMainWindow):
             output_location=directory,
         )
 
-    def _select_reorder_pdf(self) -> None:
-        path = self._choose_pdf(self._t("Reordenar PDF"))
+    def _select_reorder_pdf(self, path: str | bool | None = None) -> None:
+        if not isinstance(path, str):
+            path = self._choose_pdf(self._t("Reordenar PDF"))
         if not path:
             return
         password: str | None = None
@@ -3772,8 +3861,7 @@ class DocumentToolsWindow(QMainWindow):
         )
         path_row = QHBoxLayout()
         path_row.setContentsMargins(0, 0, 0, 0)
-        self.reorder_path = QLineEdit()
-        self.reorder_path.setReadOnly(True)
+        self.reorder_path = DropPathEdit("pdf")
         browse = QPushButton("Escolher PDF")
         browse.clicked.connect(self._select_reorder_pdf)
         path_row.addWidget(self.reorder_path, 1)
@@ -3860,8 +3948,7 @@ class DocumentToolsWindow(QMainWindow):
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         form.setHorizontalSpacing(12)
         form.setVerticalSpacing(10)
-        self.stamp_path = QLineEdit()
-        self.stamp_path.setReadOnly(True)
+        self.stamp_path = DropPathEdit("pdf")
         browse = QPushButton("Escolher PDF")
         browse.clicked.connect(self._select_stamp_pdf)
         file_row = QHBoxLayout()
@@ -3972,8 +4059,7 @@ class DocumentToolsWindow(QMainWindow):
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         form.setHorizontalSpacing(12)
         form.setVerticalSpacing(10)
-        self.optimize_path = QLineEdit()
-        self.optimize_path.setReadOnly(True)
+        self.optimize_path = DropPathEdit("pdf")
         browse = QPushButton("Escolher PDF")
         browse.clicked.connect(self._select_optimize_pdf)
         file_row = QHBoxLayout()
@@ -4083,8 +4169,9 @@ class DocumentToolsWindow(QMainWindow):
         delete_profile.clicked.connect(self._delete_pipeline_profile)
         export_profile = QPushButton("Exportar perfil")
         export_profile.clicked.connect(self._export_pipeline_profile)
-        import_profile = QPushButton("Importar perfil")
+        import_profile = ProfileDropButton("Importar perfil (ou arraste JSON)")
         import_profile.clicked.connect(self._import_pipeline_profile)
+        import_profile.fileDropped.connect(self._import_pipeline_profile)
         profile_actions.addWidget(save_profile, 0, 0)
         profile_actions.addWidget(load_profile, 0, 1)
         profile_actions.addWidget(delete_profile, 1, 0)
@@ -4105,8 +4192,7 @@ class DocumentToolsWindow(QMainWindow):
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         form.setHorizontalSpacing(12)
         form.setVerticalSpacing(10)
-        self.pipeline_path = QLineEdit()
-        self.pipeline_path.setReadOnly(True)
+        self.pipeline_path = DropPathEdit("pdf")
         browse = QPushButton("Escolher PDF")
         browse.clicked.connect(self._select_pipeline_pdf)
         file_row = QHBoxLayout()
@@ -4493,10 +4579,11 @@ class DocumentToolsWindow(QMainWindow):
                     pass
         self._set_status("Perfil exportado: {name}", name=name)
 
-    def _import_pipeline_profile(self) -> None:
-        filename, _ = QFileDialog.getOpenFileName(
-            self, self._t("Importar perfil"), "", self._t("Arquivos JSON (*.json)")
-        )
+    def _import_pipeline_profile(self, filename: str | bool | None = None) -> None:
+        if not isinstance(filename, str):
+            filename, _ = QFileDialog.getOpenFileName(
+                self, self._t("Importar perfil"), "", self._t("Arquivos JSON (*.json)")
+            )
         if not filename:
             return
         source = Path(filename).expanduser()
@@ -4617,8 +4704,7 @@ class DocumentToolsWindow(QMainWindow):
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         form.setHorizontalSpacing(12)
         form.setVerticalSpacing(10)
-        self.batch_source_directory = QLineEdit()
-        self.batch_source_directory.setReadOnly(True)
+        self.batch_source_directory = DropPathEdit("directory")
         source_row = QHBoxLayout()
         source_row.setContentsMargins(0, 0, 0, 0)
         source_row.addWidget(self.batch_source_directory, 1)
@@ -4629,8 +4715,7 @@ class DocumentToolsWindow(QMainWindow):
         source_container.setLayout(source_row)
         form.addRow("Pasta de origem", source_container)
 
-        self.batch_output_directory = QLineEdit()
-        self.batch_output_directory.setReadOnly(True)
+        self.batch_output_directory = DropPathEdit("directory")
         output_row = QHBoxLayout()
         output_row.setContentsMargins(0, 0, 0, 0)
         output_row.addWidget(self.batch_output_directory, 1)
@@ -5222,8 +5307,7 @@ class DocumentToolsWindow(QMainWindow):
         form.setHorizontalSpacing(12)
         form.setVerticalSpacing(10)
 
-        self.pdf_to_images_path = QLineEdit()
-        self.pdf_to_images_path.setReadOnly(True)
+        self.pdf_to_images_path = DropPathEdit("pdf")
         choose_pdf = QPushButton("Escolher PDF")
         choose_pdf.clicked.connect(self._choose_pdf_to_images_source)
         source_row = QHBoxLayout()
@@ -5266,8 +5350,7 @@ class DocumentToolsWindow(QMainWindow):
         )
         form.addRow("Qualidade JPEG", self.pdf_to_images_quality)
 
-        self.pdf_to_images_directory = QLineEdit()
-        self.pdf_to_images_directory.setReadOnly(True)
+        self.pdf_to_images_directory = DropPathEdit("directory")
         choose_directory = QPushButton("Escolher pasta")
         choose_directory.clicked.connect(self._choose_pdf_to_images_directory)
         output_row = QHBoxLayout()
@@ -5294,7 +5377,8 @@ class DocumentToolsWindow(QMainWindow):
             "Converter e redimensionar imagens",
             "Converta várias imagens de uma só vez. O redimensionamento mantém a proporção e nunca amplia imagens pequenas.",
         )
-        self.convert_list = self._new_list(extended=True)
+        self.convert_list = self._new_list(extended=True, suffixes=SUPPORTED_IMAGE_SUFFIXES)
+        self.convert_list.filesDropped.connect(self._append_convert_images)
         layout.addWidget(self.convert_list, 1)
 
         file_row = QHBoxLayout()
@@ -5342,8 +5426,7 @@ class DocumentToolsWindow(QMainWindow):
         self.convert_quality.setSuffix(" / 100")
         form.addRow("Qualidade JPEG/WEBP", self.convert_quality)
 
-        self.convert_directory = QLineEdit()
-        self.convert_directory.setReadOnly(True)
+        self.convert_directory = DropPathEdit("directory")
         browse_dir = QPushButton("Escolher pasta")
         browse_dir.clicked.connect(self._select_convert_directory)
         out_row = QHBoxLayout()
@@ -5371,7 +5454,9 @@ class DocumentToolsWindow(QMainWindow):
         return page
 
     def _add_convert_images(self) -> None:
-        paths = self._choose_multiple("Escolher imagens para converter", IMAGE_FILTER)
+        self._append_convert_images(self._choose_multiple("Escolher imagens para converter", IMAGE_FILTER))
+
+    def _append_convert_images(self, paths: list[str]) -> None:
         added = self._add_paths(self.convert_list, paths)
         if added:
             self._set_status("{added} imagem(ns) adicionada(s).", added=added)
