@@ -1,6 +1,10 @@
 stages:
   - test
+  - package
+  - release
 
+# A normal push validates the app; packaging/publication require an explicit
+# PUBLISH_RELEASE=true pipeline, so an untested commit cannot become a release.
 test-python:
   stage: test
   image: python:3.13-slim
@@ -8,8 +12,80 @@ test-python:
     QT_QPA_PLATFORM: "offscreen"
     PIP_DISABLE_PIP_VERSION_CHECK: "1"
   before_script:
-    - apt-get update && apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon-x11-0 libdbus-1-3 libglib2.0-0 libfontconfig1 libx11-xcb1 libx11-6 libxrender1 libsm6 libice6
+    - apt-get update && apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon-x11-0 libdbus-1-3 libglib2.0-0 libfontconfig1 libx11-xcb1 libx11-6 libxrender1 libsm6 libice6 libgssapi-krb5-2
     - python -m pip install -e ".[dev]"
   script:
     - python -m compileall -q document_tools main.py tests
     - python -m pytest -q
+
+package-windows:
+  stage: package
+  tags:
+    - saas-windows-medium-amd64
+  needs:
+    - test-python
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $PUBLISH_RELEASE == "true"'
+  variables:
+    QT_QPA_PLATFORM: "offscreen"
+  script:
+    - |
+      $ErrorActionPreference = "Stop"
+      python --version
+      if ($LASTEXITCODE -ne 0) { throw "Python unavailable on Windows runner" }
+      python -m pip install -e ".[dev]"
+      if ($LASTEXITCODE -ne 0) { throw "Dependency installation failed" }
+      python -m pytest -q
+      if ($LASTEXITCODE -ne 0) { throw "Windows regression tests failed" }
+      python -m PyInstaller --noconfirm --clean --onefile --windowed --name PDFHub main.py
+      if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed" }
+      python -c "import subprocess; subprocess.run([r'dist\PDFHub.exe', '--selftest'], check=True, timeout=300)"
+      if ($LASTEXITCODE -ne 0) { throw "Packaged app selftest failed" }
+      $exeHash = (Get-FileHash "dist/PDFHub.exe" -Algorithm SHA256).Hash.ToLower()
+      Set-Content -Path "dist/PDFHub.exe.sha256" -Value "$exeHash  PDFHub.exe" -NoNewline
+      Compress-Archive -Force -Path "dist/PDFHub.exe","dist/PDFHub.exe.sha256","LICENSE","LICENSES-THIRD-PARTY.md" -DestinationPath "dist/PDF-Hub-Windows-x64.zip"
+      $zipHash = (Get-FileHash "dist/PDF-Hub-Windows-x64.zip" -Algorithm SHA256).Hash.ToLower()
+      Set-Content -Path "dist/PDF-Hub-Windows-x64.zip.sha256" -Value "$zipHash  PDF-Hub-Windows-x64.zip" -NoNewline
+      $base = "$env:CI_API_V4_URL/projects/$env:CI_PROJECT_ID/packages/generic/pdf-hub/v0.12.0"
+      foreach ($file in @("PDF-Hub-Windows-x64.zip","PDF-Hub-Windows-x64.zip.sha256")) {
+        Invoke-RestMethod -Method Put -Uri "$base/$file" -Headers @{'JOB-TOKEN'=$env:CI_JOB_TOKEN} -InFile "dist/$file" -ContentType "application/octet-stream"
+      }
+  artifacts:
+    when: on_success
+    expire_in: 90 days
+    paths:
+      - dist/PDF-Hub-Windows-x64.zip
+      - dist/PDF-Hub-Windows-x64.zip.sha256
+
+publish-release:
+  stage: release
+  image: registry.gitlab.com/gitlab-org/cli:latest
+  needs:
+    - job: package-windows
+      artifacts: false
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $PUBLISH_RELEASE == "true"'
+  script:
+    - echo "Publishing PDF Hub v0.12.0 after successful tests and Windows packaging"
+  release:
+    tag_name: 'v0.12.0'
+    name: 'PDF Hub v0.12.0'
+    ref: '$CI_COMMIT_SHA'
+    description: |
+      ## PDF Hub v0.12.0
+      Interface modernizada com identidade visual azul em temas claro e escuro,
+      navegação mais espaçosa, suporte a arrastar e soltar arquivos PDF, imagens,
+      diretórios e perfis JSON nas ferramentas correspondentes. A janela inicia
+      maximizada. Os seletores tradicionais de arquivo foram preservados.
+
+      O pacote Windows x64 inclui um executável portátil, acompanhado de SHA-256.
+      A publicação é realizada somente após os testes automatizados e a
+      autoverificação do executável compilado.
+    assets:
+      links:
+        - name: 'PDF Hub para Windows x64 (ZIP)'
+          url: '$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/pdf-hub/v0.12.0/PDF-Hub-Windows-x64.zip'
+          link_type: 'package'
+        - name: 'Checksum SHA-256 do pacote Windows'
+          url: '$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/pdf-hub/v0.12.0/PDF-Hub-Windows-x64.zip.sha256'
+          link_type: 'other'

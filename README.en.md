@@ -4,7 +4,7 @@
 
 A desktop application for working with PDF files and images locally, built with **Python, PySide6, pypdf, Pillow, and ReportLab**. The interface can be switched between Brazilian Portuguese, English, and Spanish; the choice is stored locally.
 
-**Download:** [Get PDF Hub for Windows, Linux, or macOS](https://github.com/pablopcdossantos2-sys/img-to-pdf-portable/releases/latest).
+**Download:** [Latest release on GitLab](https://gitlab.com/pablopcdsantos/pdf-hub-portable/-/releases/permalink/latest). Check each release for available assets; v0.12.0 is planned to include a Windows x64 package.
 
 > The link above points to the latest published version. Changes on the `main` branch are not included in downloads until a new release is published.
 
