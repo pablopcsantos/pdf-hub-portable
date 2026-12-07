@@ -8,7 +8,7 @@ import pytest
 from PySide6.QtCore import QMimeData, QUrl
 from PySide6.QtWidgets import QApplication
 
-from document_tools.gui import DocumentToolsWindow, DropPathEdit, FileDropList, ProfileDropButton
+from document_tools.gui import DocumentToolsWindow, DropPathEdit, FileDropList, GradientBackdrop, ProfileDropButton
 from document_tools.styles import build_stylesheet
 
 
@@ -87,3 +87,12 @@ def test_blue_themes_have_no_unresolved_qss_tokens():
         assert "$" not in stylesheet
         assert "QLineEdit#dropPathEdit" in stylesheet
         assert "QWidget#contentCard" in stylesheet
+
+
+def test_mesh_backdrop_renders_without_qt_painter_errors(qt_app):
+    for theme in ("light", "dark"):
+        backdrop = GradientBackdrop(theme)
+        backdrop.resize(360, 240)
+        pixmap = backdrop.grab()
+        assert not pixmap.isNull()
+        backdrop.close()

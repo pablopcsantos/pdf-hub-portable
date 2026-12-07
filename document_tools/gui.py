@@ -48,7 +48,7 @@ from PySide6.QtWidgets import (
     QToolButton,
     QWidget,
 )
-from PySide6.QtGui import QColor, QPainter, QPen, QLinearGradient, QRadialGradient
+from PySide6.QtGui import QColor, QPainter, QPen, QBrush, QLinearGradient, QRadialGradient
 
 from document_tools import __version__
 from document_tools.theme import THEMES
@@ -1641,7 +1641,7 @@ class GradientBackdrop(QWidget):
         gradient = QLinearGradient(0, 0, rect.width(), rect.height())
         gradient.setColorAt(0, QColor(palette["MESH_TOP"]))
         gradient.setColorAt(1, QColor(palette["MESH_BOTTOM"]))
-        painter.fillRect(rect, gradient)
+        painter.fillRect(rect, QBrush(gradient))
         for x, y, radius, token in (
             (0.15, 0.20, 0.70, "MESH_BLOB_BLUE"),
             (0.90, 0.80, 0.65, "MESH_BLOB_TEAL"),
@@ -1654,7 +1654,7 @@ class GradientBackdrop(QWidget):
             color.setAlpha(70 if self._theme == "light" else 35)
             radial.setColorAt(0, color)
             radial.setColorAt(1, QColor(0, 0, 0, 0))
-            painter.fillRect(rect, radial)
+            painter.fillRect(rect, QBrush(radial))
         painter.end()
 
 
