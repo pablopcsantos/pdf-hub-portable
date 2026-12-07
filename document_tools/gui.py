@@ -122,6 +122,13 @@ FORMAT_EXTENSIONS = {
 
 TRANSLATIONS = {
     "en": {
+        "Arraste um PDF aqui ou use Escolher PDF": "Drop a PDF here or use Choose PDF",
+        "Arraste uma pasta aqui ou use Escolher pasta": "Drop a folder here or use Choose folder",
+        "Solte uma pasta local existente neste campo.": "Drop an existing local folder onto this field.",
+        "Solte um arquivo PDF local existente neste campo.": "Drop an existing local PDF onto this field.",
+        "Arraste arquivos para esta lista ou use o botão Adicionar.": "Drop files onto this list or use Add.",
+        "Clique para escolher um perfil ou arraste um arquivo JSON para este botão.": "Click to choose a profile or drop a JSON file onto this button.",
+        "Importar perfil (ou arraste JSON)": "Import profile (or drop JSON)",
         "PDF e imagens • v{version} • organizado, seguro e local": "PDFs and images • v{version} • organized, safe and local",
         "●  PDF HUB • PROCESSAMENTO LOCAL": "●  PDF HUB • LOCAL PROCESSING",
         "O que vamos organizar hoje?": "What would you like to organize today?",
@@ -477,6 +484,13 @@ TRANSLATIONS = {
         "Resolução recomendada calculada a partir das imagens.": "Recommended resolution calculated from the images.",
     },
     "es": {
+        "Arraste um PDF aqui ou use Escolher PDF": "Arrastra un PDF aquí o usa Elegir PDF",
+        "Arraste uma pasta aqui ou use Escolher pasta": "Arrastra una carpeta aquí o usa Elegir carpeta",
+        "Solte uma pasta local existente neste campo.": "Suelta una carpeta local existente en este campo.",
+        "Solte um arquivo PDF local existente neste campo.": "Suelta un PDF local existente en este campo.",
+        "Arraste arquivos para esta lista ou use o botão Adicionar.": "Arrastra archivos a esta lista o usa Añadir.",
+        "Clique para escolher um perfil ou arraste um arquivo JSON para este botão.": "Haz clic para elegir un perfil o arrastra un archivo JSON a este botón.",
+        "Importar perfil (ou arraste JSON)": "Importar perfil (o arrastrar JSON)",
         "PDF e imagens • v{version} • organizado, seguro e local": "PDF e imágenes • v{version} • organizado, seguro y local",
         "●  PDF HUB • PROCESSAMENTO LOCAL": "●  PDF HUB • PROCESAMIENTO LOCAL",
         "O que vamos organizar hoje?": "¿Qué quieres organizar hoy?",

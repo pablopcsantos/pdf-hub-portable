@@ -11,7 +11,7 @@ A desktop application for working with PDF files and images locally, built with 
 ## Features
 
 ### PDF tools
-- **Interface and quick image input:** left-side navigation with an icon for every tool, light/dark appearance in Settings, drag-and-drop image import, automatic DPI recommendation from image dimensions, and a default 0 mm margin.
+- **Interface and quick input:** maximized blue dashboard with light/dark modes and side navigation. Drag PDFs and images onto their lists or fields, folders onto directory fields, and JSON profiles onto the import button; file picker buttons remain available. Automatic DPI suggestions and a default 0 mm margin.
 
 - **Images to PDF:** convert JPG, JPEG, PNG, BMP, WEBP, TIFF, and GIF images into A4 pages, automatically choosing orientation and preserving aspect ratio. By default, all pages/frames in multipage or animated files are imported, with an option to use only the first. Transparency is placed on white.
 - **Merge PDFs:** combine files in the chosen order, select page ranges for each input independently, prompt for protected PDFs' passwords, and attempt to preserve compatible bookmarks, metadata, and internal references.

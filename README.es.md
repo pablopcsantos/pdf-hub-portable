@@ -11,7 +11,7 @@ Aplicación de escritorio para trabajar localmente con archivos PDF e imágenes,
 ## Funcionalidades
 
 ### Herramientas para PDF
-- **Interfaz y entrada rápida:** navegación lateral con iconos para cada herramienta, temas claro/oscuro en Configuración, importación de imágenes mediante arrastrar y soltar, recomendación automática de DPI a partir de las dimensiones y margen inicial de 0 mm.
+- **Interfaz y entrada rápida:** panel azul que se abre maximizado, con temas claro/oscuro y navegación lateral. Arrastra PDF e imágenes a sus listas o campos, carpetas a los campos de directorio y perfiles JSON al botón de importación; se mantienen los selectores de archivos. Recomendación automática de DPI y margen inicial de 0 mm.
 
 - **Imágenes a PDF:** convierte imágenes JPG, JPEG, PNG, BMP, WEBP, TIFF y GIF en páginas A4, eligiendo la orientación y conservando las proporciones. Por defecto, importa todas las páginas/fotogramas de archivos multipágina o animados, con una opción para usar solo el primero. La transparencia se coloca sobre fondo blanco.
 - **Unir PDF:** combina archivos en el orden elegido, permite seleccionar intervalos de páginas para cada PDF por separado, solicita contraseñas para los PDFs protegidos e intenta conservar marcadores, metadatos y referencias internas compatibles.
