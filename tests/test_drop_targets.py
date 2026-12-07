@@ -4,10 +4,20 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from PySide6.QtCore import QMimeData, QUrl
+from PySide6.QtWidgets import QApplication
 
 from document_tools.gui import DocumentToolsWindow, DropPathEdit, FileDropList, ProfileDropButton
 from document_tools.styles import build_stylesheet
+
+
+@pytest.fixture(scope="module")
+def qt_app():
+    app = QApplication.instance()
+    if app is None:
+        app = QApplication([])
+    return app
 
 
 PDF_FIELDS = (
