@@ -1,6 +1,6 @@
 # Runtime dependencies; kept in sync with pyproject.toml for simple audits and setup.
 PySide6==6.12.0
 pypdf[crypto]==7.1.1
-cryptography==50.0.2
+cryptography==51.0.1
 Pillow==13.0.0
 reportlab==5.1.0
