@@ -14,7 +14,7 @@ dependencies = [
     "pypdf[crypto]==7.1.1",
     "cryptography==50.0.2",
     "Pillow==13.0.0",
-    "reportlab==5.1.0",
+    "reportlab==5.2.0",
 ]
 
 [project.optional-dependencies]
